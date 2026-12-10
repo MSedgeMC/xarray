@@ -90,6 +90,11 @@ Bug Fixes
   instead of raising ``TypeError: cannot cast dtype StringDType()``, and
   ``replace`` accepts a ``StringDType`` replacement (:issue:`11785`).
   By `Mohansree Vijayakumar <https://github.com/mohansree14>`_.
+- ``groupby(...).cumsum()`` and ``groupby(...).cumprod()`` no longer raise when
+  some elements do not belong to any group, e.g. NaN group labels or values
+  outside of the bins passed to ``groupby_bins``. The result keeps the shape of
+  the original object, with NaN at the dropped positions.
+  By `MSedgeMC <https://github.com/MSedgeMC>`_.
 
 
 Documentation
