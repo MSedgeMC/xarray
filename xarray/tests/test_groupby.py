@@ -2893,6 +2893,44 @@ def test_resample_scans(method: str, expected_array: list[float]) -> None:
     assert_identical(expected.foo, actual)
 
 
+@pytest.mark.parametrize(
+    "method, expected_values, expected_binned",
+    [
+        ("cumsum", [1.0, np.nan, 4.0, 4.0], [1.0, 2.0, np.nan, 5.0]),
+        ("cumprod", [1.0, np.nan, 3.0, 4.0], [1.0, 2.0, np.nan, 4.0]),
+    ],
+)
+def test_groupby_scan_missing_group_labels(
+    method: Literal["cumsum", "cumprod"],
+    expected_values: list[float],
+    expected_binned: list[float],
+) -> None:
+    da = DataArray(
+        [1.0, 2.0, 3.0, 4.0],
+        dims="x",
+        coords={"g": ("x", [1.0, np.nan, 1.0, 2.0])},
+    )
+    expected = da.copy(data=expected_values)
+
+    with xr.set_options(use_flox=False):
+        actual = getattr(da.groupby("g"), method)()
+    assert_identical(expected, actual)
+
+    ds = da.to_dataset(name="v")
+    with xr.set_options(use_flox=False):
+        actual_ds = getattr(ds.groupby("g"), method)()
+    assert_identical(expected.to_dataset(name="v"), actual_ds)
+
+    # values outside of the bins are dropped by groupby_bins
+    binned = DataArray(
+        [1.0, 2.0, 3.0, 4.0], dims="x", coords={"x": [0.5, 1.5, 5.0, 0.2]}
+    )
+    with xr.set_options(use_flox=False):
+        actual_binned = getattr(binned.groupby_bins("x", [0, 1, 2]), method)()
+    expected_binned = DataArray(expected_binned, dims="x", coords={"x": binned.x})
+    assert_identical(expected_binned, actual_binned)
+
+
 def test_groupby_binary_op_regression() -> None:
     # regression test for #7797
     # monthly timeseries that should return "zero anomalies" everywhere

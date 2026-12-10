@@ -1077,6 +1077,41 @@ class GroupBy[T_Xarray: (DataArray, Dataset)]:
             combined = combined.reindex(**indexers)
         return combined
 
+    def _restore_scan_dims(self, obj: T_Xarray) -> T_Xarray:
+        """Reinsert dropped group members after a scan reduction.
+
+        Scans such as :py:meth:`GroupBy.cumsum` keep the grouped dimension, but
+        groups with missing labels (NaN or values outside of the bins) are
+        dropped. Reinsert those positions filled with NaN so that the result
+        keeps the shape and the coordinates of the grouped object.
+        """
+        dim = self._group_dim
+        if dim not in obj.dims:
+            return obj
+        size = self._obj.sizes[dim]
+        if obj.sizes[dim] == size:
+            return obj
+
+        group_indices = [
+            indices for indices in self.encoded.group_indices if len(indices)
+        ]
+        if not group_indices:
+            return obj
+        positions = np.concatenate(group_indices)
+        if obj.sizes[dim] != positions.size:
+            return obj
+
+        # _maybe_reorder already restored the original order of the result,
+        # so the positions are sorted.
+        positions = np.sort(positions)
+        # Use positional labels to reindex, so that duplicate coordinates on
+        # the original dimension do not matter.
+        if dim in obj.coords:
+            obj = obj.drop_vars(dim)
+        obj = obj.assign_coords({dim: positions})
+        obj = obj.reindex({dim: np.arange(size)})
+        return obj.drop_vars(dim)
+
     def _maybe_unstack(self, obj):
         """Unstack the result if needed.
 
